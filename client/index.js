@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
       settingsNumberField,
       settingsTextField,
       writeClipboard,
-    } = require("@deepseek-ai/dsh-client-ui-primitives");
+    } = require("@deepseek-ai/dsh-client-ui-primitives/client");
     const h = react.createElement;
 
     function hostBase() {

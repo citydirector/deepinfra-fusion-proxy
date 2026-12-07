@@ -1,6 +1,6 @@
 {
   "name": "deepinfra-fusion-proxy",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "Local reverse proxy for the DeepInfra API (injects service_tier/fail_fast, falls back between Standard and Flex with per-session cooldown locks), shipped as a DSH profile bundle with a per-session composer toggle and a page in DSH's own Settings dialog; works behind magpie's gateway.",
   "type": "commonjs",
   "main": "plugin/deepinfra-proxy.mjs",
@@ -53,7 +53,7 @@
     "dsh": ">=0.2.1-rc.2 <0.3.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.1-rc.2 <0.3.0 || >=0.2.2-alpha.2 <0.3.0"
+    "@deepseek-ai/dsh": ">=0.2.1-rc.2 <0.3.0 || >=0.2.2-alpha.2 <0.3.0 || >=0.2.3-alpha.0 <0.3.0"
   },
   "keywords": [
     "deepinfra",

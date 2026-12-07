@@ -15,7 +15,7 @@ Requires **DSH >=0.2.1-rc.2 <0.3.0** and **Node.js 24.9+**.
    deepinfra-fusion-proxy
    ```
    Switch it on. The proxy starts with DSH on `127.0.0.1:8790`.
-2. **Point a route at it**: an `openai-completions` provider with `baseURL: http://127.0.0.1:8790/v1/openai` and `cacheRetention: long` (that is what gives each session its own `prompt_cache_key`). Keep your DeepInfra API key on the provider as usual.
+2. **Point a route at it**: an `openai-completions` provider with `baseURL: http://127.0.0.1:8790/v1/openai` and `cacheRetention: long` (that is what gives each session its own `prompt_cache_key`). On DSH 0.2.3-alpha.3+ (pi-ai 1.8) you can pin it with `compat.promptCacheKeyMode: enabled` instead; see [Session key](#session-key). Keep your DeepInfra API key on the provider as usual.
 3. **Pick a tier per session**: the chip in the composer tool row switches Standard / Flex, the wait policy and the fallback behaviour.
 
 From the command line:
@@ -108,8 +108,8 @@ distinct `stateDir` and `port` per profile to keep the instances independent.
 - **Lifecycle** — the core leaves with DSH even when DSH dies without stopping it (it watches a stdin pipe), so no orphan holds the port at the next start; a replacement instance (a hot swap, an update) waits for the old core to release the port; a core that keeps failing is retried five times with backoff and then stopped, with the reason on the page, until the next save.
 - **Layout** — everything is bundle-relative: the core is `<bundle>/server.js`, the state dir defaults to `$DSH_HOME/deepinfra-proxy` (`config.json` / `locks.json`), and both are overridable through this plugin's own Config. `config/cordis.patch.example.yml` shows the profile-layer form; you normally edit the page instead.
 - **Row id is load-bearing** — on DSH 0.1.7+ a plugin's settings namespace **is** its profile entry id, so the host row stays `deepinfra-proxy` (equal to the plugin name and to the legacy `settings.yaml` section, which the one-shot migration still imports).
-- **Compatibility gate** — `engines.dsh: ">=0.2.1-rc.2 <0.3.0"`. The plugins work on DSH 0.2.1; npm update-management UI availability does not set their runtime minimum. 2.3.1 is the adapter for DSH 0.2.2-rc.3, where `register({ auth })` became the admission contract: the bridge now takes the kernel's `peer` instead of asking a weaker question of its own. Hosts that ignore `auth` still get the source fence.
-- **Point a route at it** — e.g. an `openai-completions` provider with `baseURL: http://127.0.0.1:8790/v1/openai` and `cacheRetention: long` (that is what supplies the per-session `prompt_cache_key`).
+- **Compatibility gate** — `engines.dsh: ">=0.2.1-rc.2 <0.3.0"`. The plugins work on DSH 0.2.1; npm update-management UI availability does not set their runtime minimum. 2.3.1 is the adapter for DSH 0.2.2-rc.3, where `register({ auth })` became the admission contract: the bridge now takes the kernel's `peer` instead of asking a weaker question of its own. Hosts that ignore `auth` still get the source fence. 2.3.3 adds a `>=0.2.3-alpha.0 <0.3.0` arm to the npm peer range, so npm/pnpm accept DSH 0.2.3 prereleases (the compatibility test covers 0.2.3-alpha.4).
+- **Point a route at it** — e.g. an `openai-completions` provider with `baseURL: http://127.0.0.1:8790/v1/openai` and `cacheRetention: long` (that is what supplies the per-session `prompt_cache_key`; on DSH 0.2.3-alpha.3+ `compat.promptCacheKeyMode: enabled` pins it, see [Session key](#session-key)).
 
 ## Configuration
 
@@ -158,6 +158,12 @@ If the proxy runs behind another HTTP server (e.g. same-origin for a web UI), fo
 ## Session key
 
 The per-session key is the request body's `prompt_cache_key`. OpenAI-compatible clients that enable long cache retention (e.g. set `cacheRetention: "long"` with the matching capability flag) include it automatically as the raw session id (clamped to 64 chars). No session plumbing is needed in the client. Requests without a key fall back to `default` / `defaultMode`.
+
+DSH 0.2.3-alpha.3 and later ship pi-ai 1.8, whose route/model `compat.promptCacheKeyMode` decides when `prompt_cache_key` is sent (`openai-completions`, `openai-responses`, `azure-openai-responses`):
+
+- `auto` (default): the protocol's own rule. On `openai-completions` the key goes to `api.openai.com`, and to any other endpoint (this proxy included) only under long cache retention, i.e. `cacheRetention: long` with `compat.supportsLongCacheRetention`.
+- `enabled`: sends the key whenever caching is active (`cacheRetention` is not `none`). Set this to pin per-session routing without depending on long retention.
+- `disabled`: never sends it; every request then lands on `default` / `defaultMode`.
 
 ## Running standalone
 

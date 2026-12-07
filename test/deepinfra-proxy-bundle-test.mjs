@@ -237,7 +237,7 @@ async function main() {
   );
   check(
     "peerDependencies pin the dsh compatibility gate",
-    pkg.peerDependencies?.["@deepseek-ai/dsh"] === ">=0.2.1-rc.2 <0.3.0 || >=0.2.2-alpha.2 <0.3.0",
+    pkg.peerDependencies?.["@deepseek-ai/dsh"] === ">=0.2.1-rc.2 <0.3.0 || >=0.2.2-alpha.2 <0.3.0 || >=0.2.3-alpha.0 <0.3.0",
     JSON.stringify(pkg.peerDependencies),
   );
   check("engines.dsh is declared", pkg.engines?.dsh === ">=0.2.1-rc.2 <0.3.0", JSON.stringify(pkg.engines));

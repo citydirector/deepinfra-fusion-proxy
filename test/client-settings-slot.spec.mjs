@@ -76,7 +76,7 @@ function load() {
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox, {filename: "client/index.js"});
   assert.equal(typeof factory, "function", "the bundle registers a factory");
-  const mod = factory((id) => (id === "react" ? react : id === "@deepseek-ai/dsh-client-ui-primitives" ? primitives : {}));
+  const mod = factory((id) => (id === "react" ? react : id === "@deepseek-ai/dsh-client-ui-primitives/client" ? primitives : {}));
   return mod;
 }
 
