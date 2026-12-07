@@ -46,7 +46,7 @@
   ],
   "scripts": {
     "start": "node server.js",
-    "test": "node test/deepinfra-proxy-bundle-test.mjs && node test/run-wait-test.js && node --test test/compatibility.spec.mjs test/session-key.spec.mjs test/client-settings-slot.spec.mjs"
+    "test": "node test/deepinfra-proxy-bundle-test.mjs && node test/run-wait-test.js && node --test test/compatibility.spec.mjs test/session-key.spec.mjs test/client-settings-slot.spec.mjs test/publish-guard.spec.mjs"
   },
   "engines": {
     "node": ">=24.9.0",
