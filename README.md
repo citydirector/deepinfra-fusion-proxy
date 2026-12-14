@@ -6,7 +6,7 @@
 
 A dependency-free local reverse proxy for the [DeepInfra](https://deepinfra.com) API that turns the service-tier knobs into first-class switches and adds automatic `Standard ↔ Flex` fallback with per-session cooldown locks. It also ships as a **DSH (DeepSeek Harness) profile bundle** (DSH ≥ 0.2.1-rc.2), so a DSH install can add the proxy, its per-session toggle card *and* its own page in DSH's Settings dialog from npm.
 
-Requires **DSH >=0.2.1-rc.2 <0.3.0** and **Node.js 24.9+**.
+Requires **DSH >=0.2.1-rc.2 <0.4.0** (including 0.3.0 prereleases) and **Node.js 24.9+**.
 
 ## Quick start
 
@@ -108,7 +108,7 @@ distinct `stateDir` and `port` per profile to keep the instances independent.
 - **Lifecycle** — the core leaves with DSH even when DSH dies without stopping it (it watches a stdin pipe), so no orphan holds the port at the next start; a replacement instance (a hot swap, an update) waits for the old core to release the port; a core that keeps failing is retried five times with backoff and then stopped, with the reason on the page, until the next save.
 - **Layout** — everything is bundle-relative: the core is `<bundle>/server.js`, the state dir defaults to `$DSH_HOME/deepinfra-proxy` (`config.json` / `locks.json`), and both are overridable through this plugin's own Config. `config/cordis.patch.example.yml` shows the profile-layer form; you normally edit the page instead.
 - **Row id is load-bearing** — on DSH 0.1.7+ a plugin's settings namespace **is** its profile entry id, so the host row stays `deepinfra-proxy` (equal to the plugin name and to the legacy `settings.yaml` section, which the one-shot migration still imports).
-- **Compatibility gate** — `engines.dsh: ">=0.2.1-rc.2 <0.3.0"`. The plugins work on DSH 0.2.1; npm update-management UI availability does not set their runtime minimum. 2.3.1 is the adapter for DSH 0.2.2-rc.3, where `register({ auth })` became the admission contract: the bridge now takes the kernel's `peer` instead of asking a weaker question of its own. Hosts that ignore `auth` still get the source fence. 2.3.3 adds a `>=0.2.3-alpha.0 <0.3.0` arm to the npm peer range, so npm/pnpm accept DSH 0.2.3 prereleases (the compatibility test covers 0.2.3-alpha.4).
+- **Compatibility gate** — `engines.dsh: ">=0.2.1-rc.2 <0.4.0 || >=0.3.0-alpha.0 <0.4.0"`. The plugins work on DSH 0.2.1; npm update-management UI availability does not set their runtime minimum. 2.3.1 is the adapter for DSH 0.2.2-rc.3, where `register({ auth })` became the admission contract: the bridge now takes the kernel's `peer` instead of asking a weaker question of its own. Hosts that ignore `auth` still get the source fence. 2.3.3 adds a `>=0.2.3-alpha.0 <0.3.0` arm to the npm peer range, so npm/pnpm accept DSH 0.2.3 prereleases (the compatibility test covers 0.2.3-alpha.4).
 - **Point a route at it** — e.g. an `openai-completions` provider with `baseURL: http://127.0.0.1:8790/v1/openai` and `cacheRetention: long` (that is what supplies the per-session `prompt_cache_key`; on DSH 0.2.3-alpha.3+ `compat.promptCacheKeyMode: enabled` pins it, see [Session key](#session-key)).
 
 ## Configuration

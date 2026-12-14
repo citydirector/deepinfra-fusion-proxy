@@ -6,7 +6,7 @@
 
 一个零依赖的 [DeepInfra](https://deepinfra.com) API 本地反向代理：把服务档位（service tier）参数变成开箱即用的开关，并实现自动 `Standard ↔ Flex` 回退与按会话的冷却锁。同时以 **DSH（DeepSeek Harness）profile bundle** 形式发布（需 DSH ≥ 0.2.1-rc.2），DSH 可从 npm 一次装好代理、按会话切换卡片，以及它自己那一页设置界面。
 
-DSH 插件需要 **DSH >=0.2.1-rc.2 <0.3.0** 与 **Node.js 24.9+**；直接运行 server.js 的独立代理需要 Node.js 18+。
+DSH 插件需要 **DSH >=0.2.1-rc.2 <0.4.0**（含 0.3.0 预发布版） 与 **Node.js 24.9+**；直接运行 server.js 的独立代理需要 Node.js 18+。
 
 ## 快速开始
 
@@ -105,7 +105,7 @@ bundle 插入的内容（`cordis.patch.yml`，一行，按 id 定位——用户
 - **生命周期** — DSH 没来得及停它就挂了，内核也会跟着退出（它盯着一条 stdin 管道），下次启动不会被孤儿进程占住端口；替换实例（热替换、更新）会等旧内核放开端口；内核反复失败时按退避重试 5 次后停下，原因显示在配置页，下次保存再重新启动。
 - **目录约定** — 全部相对 bundle：内核是 `<bundle>/server.js`，状态目录默认 `$DSH_HOME/deepinfra-proxy`（`config.json` / `locks.json`），二者都可在插件自己的 Config 里覆盖。`config/cordis.patch.example.yml` 给出 profile 层的写法；通常你直接在配置页改就行。
 - **行 id 是承重的** — 0.1.7+ 里插件的设置命名空间**就是**它的 profile entry id，所以宿主行保持 `deepinfra-proxy`（与插件名、与旧 `settings.yaml` 段名三者同名，一次性迁移仍能导入）。
-- **兼容门禁** — `engines.dsh: ">=0.2.1-rc.2 <0.3.0"`。插件支持 DSH 0.2.1；npm 更新管理界面是否可用，不决定插件的最低运行版本。2.3.1 是针对 DSH 0.2.2-rc.3 的适配：那一版把 `register({ auth })` 定为准入契约，桥接因此改为接收内核给出的 `peer`，不再自己问一个更弱的问题。忽略 `auth` 的旧宿主仍然走来源栅栏。2.3.3 在 npm peer 范围中加入 `>=0.2.3-alpha.0 <0.3.0`，npm/pnpm 因此接受 DSH 0.2.3 预发布版（兼容性测试覆盖到 0.2.3-alpha.4）。
+- **兼容门禁** — `engines.dsh: ">=0.2.1-rc.2 <0.4.0 || >=0.3.0-alpha.0 <0.4.0"`。插件支持 DSH 0.2.1；npm 更新管理界面是否可用，不决定插件的最低运行版本。2.3.1 是针对 DSH 0.2.2-rc.3 的适配：那一版把 `register({ auth })` 定为准入契约，桥接因此改为接收内核给出的 `peer`，不再自己问一个更弱的问题。忽略 `auth` 的旧宿主仍然走来源栅栏。2.3.3 在 npm peer 范围中加入 `>=0.2.3-alpha.0 <0.3.0`，npm/pnpm 因此接受 DSH 0.2.3 预发布版（兼容性测试覆盖到 0.2.3-alpha.4）。
 - **把路由指过来** — 例如一个 `openai-completions` provider，`baseURL: http://127.0.0.1:8790/v1/openai` 且 `cacheRetention: long`（按会话的 `prompt_cache_key` 正是由此而来；DSH 0.2.3-alpha.3 及更新版本可用 `compat.promptCacheKeyMode: enabled` 固定发送，见[会话键](#会话键)）。
 
 ## 配置
