@@ -58,11 +58,12 @@ const primitives = {
   writeClipboard: () => {},
 };
 
-function load() {
+function load(extra = {}) {
   let factory;
   const sandbox = {
     window: { __ModuleLoader__: { load: ({factory: fn}) => (factory = fn) } },
     document: { documentElement: { lang: "zh-CN" } },
+    ...extra,
     navigator: { language: "zh-CN" },
     globalThis: {},
     console,
@@ -154,4 +155,111 @@ test("the bundle row's config page is gone, and nothing else claims it", () => {
 test("the host services the browser half consumes are declared", () => {
   const mod = load();
   assert.deepEqual([...mod.inject].sort(), ["configForms", "slots"]);
+});
+
+/** Expand function components and serialise the element tree to markup, enough to assert on. */
+function toHtml(node) {
+  if (node === null || node === undefined || node === false) return "";
+  if (Array.isArray(node)) return node.map(toHtml).join("");
+  if (typeof node !== "object") return String(node);
+  const {type, props, children = []} = node;
+  if (typeof type === "function") return toHtml(type({...(props ?? {}), children: children.length === 1 ? children[0] : children}));
+  const kebab = (k) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+  const attrs = Object.entries(props ?? {})
+    .filter(([k, v]) => k !== "key" && k !== "ref" && (typeof v === "string" || typeof v === "number" || typeof v === "boolean"))
+    .map(([k, v]) => " " + (k === "className" ? "class" : k) + '="' + v + '"')
+    .join("");
+  const style = props?.style
+    ? ' style="' + Object.entries(props.style).filter(([, v]) => typeof v === "string").map(([k, v]) => kebab(k) + ":" + v).join(";") + '"'
+    : "";
+  return "<" + type + attrs + style + ">" + toHtml(children) + "</" + type + ">";
+}
+
+function renderPage(lang) {
+  const doc = {documentElement: {lang}};
+  const mod = load({document: doc});
+  const {ctx, registrations} = fakeCtx();
+  mod.apply(ctx);
+  const section = registrations.find((r) => r.entry.name === "settings.section");
+  const state = {
+    writable: true,
+    saving: false,
+    enabled: {text: "true", overridden: false, invalid: false},
+    port: {text: "8790", overridden: false, invalid: false},
+    upstream: {text: "", overridden: false, invalid: false},
+    stateDir: {text: "", overridden: false, invalid: false},
+    serverPath: {text: "", overridden: false, invalid: false},
+  };
+  const html = toHtml({type: section.component, props: {useDipCard: (select) => select(state), save() {}, discard() {}, edit() {}, resetField() {}}, children: []});
+  return {html, section};
+}
+
+test("the details are drawn as a tree, and every size follows the conversation font size", () => {
+  const {html} = renderPage("zh-CN");
+  assert.equal(html.match(/<style>/g)?.length, 1, "one scoped stylesheet");
+  assert.ok(html.includes(".deepinfra-fusion-tree li::before"));
+  assert.match(html, /data-setting-help="enabled"[\s\S]*?<ul class="deepinfra-fusion-tree"><li><span data-branch="">作用<\/span><ul class="deepinfra-fusion-tree"><li>/);
+  assert.ok(html.includes("<summary"));
+  assert.ok(html.includes("说明与建议"));
+  for (const name of ["enabled", "port", "upstream", "stateDir", "serverPath"]) {
+    assert.ok(html.includes('data-setting-help="' + name + '"'), name + " has details");
+  }
+  assert.doesNotMatch(html, /font-size:\d+px/);
+  assert.ok(html.includes("font-size:var(--dsh-content-font-size, 14px)"));
+  assert.ok(html.includes("font-size:var(--dsh-content-font-size-secondary, 13px)"));
+});
+
+test("the settings page's own source has no fixed pixel font sizes", () => {
+  const page = source.slice(source.indexOf("// ---- settings page"), source.indexOf("const inject = ["));
+  assert.ok(page.length > 1000);
+  assert.doesNotMatch(page, /fontSize:\s*\d/);
+  // Monospace text (baseURL, recent output) only renders with a live status, so check its source.
+  assert.ok(page.includes('code: "var(--dsh-code-font-size, 12px)"'));
+  assert.ok(page.includes("fontSize: F.code"));
+});
+
+test("the page text follows the interface language", () => {
+  const zh = renderPage("zh-CN");
+  const en = renderPage("en-US");
+  assert.ok(zh.html.includes("启用代理"));
+  assert.ok(en.html.includes("Enable the proxy"));
+  assert.ok(en.html.includes("Details and advice"));
+  assert.ok(en.html.includes("What it does"));
+  assert.ok(en.html.includes("Advice"));
+  assert.doesNotMatch(en.html, /说明与建议|作用/);
+  assert.equal(en.section.entry.label(), "DeepInfra");
+  // The one-line hint follows the staged value.
+  assert.ok(zh.html.includes("127.0.0.1:8790"));
+});
+
+test("a change of the document language re-registers the page", () => {
+  const doc = {documentElement: {lang: "zh-CN"}};
+  let callback;
+  const observed = [];
+  class FakeObserver {
+    constructor(cb) { callback = cb; }
+    observe(target, options) { observed.push({target, options}); }
+    disconnect() { observed.push("disconnect"); }
+  }
+  const mod = load({document: doc, MutationObserver: FakeObserver});
+  const disposed = [];
+  let registered = 0;
+  const {ctx} = fakeCtx();
+  ctx.slots.register = (entry) => {
+    registered += 1;
+    const n = registered;
+    return () => disposed.push(n);
+  };
+  // Pass the inner disposer through, as the host does.
+  ctx.slots.inject = (name, fn) => fn();
+  ctx.configForms.whileServed = (namespaces, fn) => fn();
+  mod.apply(ctx);
+  const total = registered; // the composer chip plus the first settings entry
+  assert.equal(total, 2);
+  // The options object is created inside the vm context, so compare by value, not prototype.
+  assert.equal(JSON.stringify(observed[0].options), JSON.stringify({attributes: true, attributeFilter: ["lang"]}));
+  doc.documentElement.lang = "en";
+  callback();
+  assert.equal(registered, total + 1, "registered again");
+  assert.equal(disposed.length, 1, "the previous settings entry was withdrawn");
 });

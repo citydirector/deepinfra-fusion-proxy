@@ -422,6 +422,7 @@ window.__ModuleLoader__.load({
     const COPY = {
       zh: {
         nav: "DeepInfra",
+        more: "说明与建议",
         summary: "为 llm-pi-ai 的 deepinfra 路由注入 service_tier / fail_fast，并按会话在 Standard 与 Flex 间自动回退",
         running: "运行中",
         starting: "启动中…",
@@ -466,6 +467,8 @@ window.__ModuleLoader__.load({
         invalidNumber: "请填数字；留空恢复默认",
       },
       en: {
+        nav: "DeepInfra",
+        more: "Details and advice",
         summary: "Injects service_tier / fail_fast for llm-pi-ai's deepinfra route and falls back between Standard and Flex per session",
         running: "Running",
         starting: "Starting…",
@@ -510,9 +513,210 @@ window.__ModuleLoader__.load({
         invalidNumber: "Enter a number; leave empty for the default",
       },
     };
-    function copy() {
+    /** The page language: Chinese when the document language starts with zh, otherwise English. */
+    function pageLang() {
       const lang = (document.documentElement.lang || navigator.language || "en").toLowerCase();
-      return lang.startsWith("zh") ? COPY.zh : COPY.en;
+      return lang.startsWith("zh") ? "zh" : "en";
+    }
+    function copy() {
+      return COPY[pageLang()];
+    }
+
+    /** The Config default of `upstream`; a different value gets its own hint. */
+    const DEFAULT_UPSTREAM = "https://api.deepinfra.com/v1/openai";
+
+    /**
+     * One-line hint for the field's current value (staged text, so it follows
+     * edits before Save). Falls back to the field's static hint.
+     */
+    function valueHint(name, text, lang) {
+      const zh = lang === "zh";
+      const value = String(text ?? "").trim();
+      if (name === "enabled") {
+        if (value === "true") return zh ? "开：随 DSH 启动代理内核，异常退出会自动重启。" : "On: the proxy core starts with DSH and restarts itself after an unexpected exit.";
+        if (value === "false") return zh ? "关：停止代理内核，llm-pi-ai 的 deepinfra 路由会失去 baseURL。" : "Off: the proxy core is stopped; llm-pi-ai's deepinfra route loses its baseURL.";
+      }
+      if (name === "port") {
+        const n = Number(value);
+        if (value !== "" && n >= 1 && n <= 65535) {
+          return zh
+            ? "代理只监听 127.0.0.1:" + value + "；llm-pi-ai 的 baseURL 要同步指向 http://127.0.0.1:" + value + "/v1/openai。"
+            : "The proxy listens on 127.0.0.1:" + value + " only; point llm-pi-ai's baseURL at http://127.0.0.1:" + value + "/v1/openai.";
+        }
+      }
+      if (name === "upstream" && value !== "" && value !== DEFAULT_UPSTREAM) {
+        return zh ? "请求转发到自定义上游：" + value : "Requests are forwarded to a custom upstream: " + value;
+      }
+      return COPY[lang].fields[name][1];
+    }
+
+    /**
+     * Longer explanations, drawn as a tree. A node is a leaf string, or
+     * [heading, children]. Branch order: what it does, values, related,
+     * not affected, advice (advice is always last).
+     */
+    const FIELD_HELP = {
+      enabled: {
+        zh: [
+          ["作用", [
+            "开：DSH 启动时拉起代理内核（server.js 子进程）并监督它；内核异常退出会自动重启，间隔 1 秒、2 秒……最长 5 秒，最多重试 5 次。",
+            "关：停止内核，状态显示「已关闭」。",
+          ]],
+          ["取值", ["开（默认）或关。"]],
+          ["关联", [
+            "关闭后 llm-pi-ai 的 deepinfra 路由失去 baseURL。",
+            "会话区的 Standard/Flex 卡片通过内核生效；内核不在时它的请求返回 502。",
+          ]],
+          ["例外", [
+            "DSH 退出时内核会随之退出，与本开关无关。",
+            "重试 5 次仍失败后不再自动重试；改好配置点「保存」会重新启动。",
+          ]],
+          ["建议", ["平时保持开启。只有想临时绕开代理、让 llm-pi-ai 直连 DeepInfra 时才关，并同步把 llm-pi-ai 的 baseURL 改回上游。"]],
+        ],
+        en: [
+          ["What it does", [
+            "On: the proxy core (a server.js child process) starts with DSH and is supervised; after an unexpected exit it restarts after 1 s, 2 s … up to 5 s, at most 5 times.",
+            "Off: the core is stopped and the status reads Off.",
+          ]],
+          ["Values", ["On (default) or off."]],
+          ["Related", [
+            "With it off, llm-pi-ai's deepinfra route loses its baseURL.",
+            "The composer's Standard/Flex chip works through the core; while the core is down its requests return 502.",
+          ]],
+          ["Not affected", [
+            "The core leaves together with DSH, whatever this switch says.",
+            "After 5 failed retries it stops retrying; fix the configuration and Save to start it again.",
+          ]],
+          ["Advice", ["Keep it on. Turn it off only to bypass the proxy for a while and let llm-pi-ai talk to DeepInfra directly, and point llm-pi-ai's baseURL back at the upstream."]],
+        ],
+      },
+      port: {
+        zh: [
+          ["作用", [
+            "内核监听 127.0.0.1 上的这个端口，只接受本机连接。",
+            "llm-pi-ai 的 deepinfra 路由 baseURL 形如 http://127.0.0.1:<端口>/v1/openai；状态面板里有可复制的完整地址。",
+          ]],
+          ["取值", ["1–65535 的数字，默认 8790。"]],
+          ["关联", [
+            "改端口会重启内核。",
+            "llm-pi-ai 里的 baseURL 要同步改；magpie 的 DeepInfra 通道是否经本代理，状态面板按这个地址判断。",
+          ]],
+          ["例外", ["端口被占用时不会自动换端口：状态显示「没有运行」并说明端口已被占用，随后按重试规则再试；请换一个端口，或关掉占用它的程序。"]],
+          ["建议", ["没有冲突就保持默认；改了之后核对状态面板里的 baseURL。"]],
+        ],
+        en: [
+          ["What it does", [
+            "The core listens on this port of 127.0.0.1 and accepts local connections only.",
+            "llm-pi-ai's deepinfra baseURL looks like http://127.0.0.1:<port>/v1/openai; the status panel shows the full address with a copy button.",
+          ]],
+          ["Values", ["A number from 1 to 65535; default 8790."]],
+          ["Related", [
+            "Changing the port restarts the core.",
+            "Change llm-pi-ai's baseURL along with it; the status panel uses this address to tell whether magpie's DeepInfra route goes through the proxy.",
+          ]],
+          ["Not affected", ["A busy port is not swapped for another one: the status reads Not running and says the port is in use, then the core retries as above. Pick another port or close what holds it."]],
+          ["Advice", ["Keep the default unless it clashes; after a change, check the baseURL in the status panel."]],
+        ],
+      },
+      upstream: {
+        zh: [
+          ["作用", ["内核把请求转发到这个地址（DeepInfra 的 OpenAI 兼容入口），并在请求里注入 service_tier / fail_fast。"]],
+          ["取值", ["一个 URL，默认 https://api.deepinfra.com/v1/openai。"]],
+          ["关联", ["改动后内核会重启，之后才用新地址。"]],
+          ["建议", ["一般不改；只有经另一个兼容网关访问 DeepInfra 时才需要。"]],
+        ],
+        en: [
+          ["What it does", ["The core forwards requests to this address (DeepInfra's OpenAI-compatible endpoint) and injects service_tier / fail_fast into them."]],
+          ["Values", ["A URL; default https://api.deepinfra.com/v1/openai."]],
+          ["Related", ["A change restarts the core; the new address applies after that."]],
+          ["Advice", ["Rarely worth changing; only when DeepInfra is reached through another compatible gateway."]],
+        ],
+      },
+      stateDir: {
+        zh: [
+          ["作用", [
+            "内核的运行状态放在这里：config.json（默认模式、等待策略、冷却轮数、按会话的覆盖）和 locks.json（冷却锁）。",
+            "内核也以它为工作目录；目录不存在会自动创建。",
+          ]],
+          ["取值", ["目录路径；默认 $DSH_HOME/deepinfra-proxy（没有 DSH_HOME 时用用户主目录下的 .dsh/deepinfra-proxy）。"]],
+          ["关联", ["会话区卡片里改的等待策略、回退方式、冷却轮数写入这里的 config.json，重启 DSH 仍保留。"]],
+          ["例外", ["创建目录失败时状态显示「没有运行」并提示状态目录不可用，内核不会启动。"]],
+          ["建议", ["保持默认；要换位置时先确认目标目录可写。"]],
+        ],
+        en: [
+          ["What it does", [
+            "The core keeps its runtime state here: config.json (default mode, wait policy, cooldown rounds, per-session overrides) and locks.json (cooldown locks).",
+            "It is also the core's working directory; a missing folder is created.",
+          ]],
+          ["Values", ["A folder path; default $DSH_HOME/deepinfra-proxy (.dsh/deepinfra-proxy under the user's home when DSH_HOME is unset)."]],
+          ["Related", ["The wait policy, fallback mode and cooldown rounds changed in the composer chip are written to config.json here and survive a DSH restart."]],
+          ["Not affected", ["If the folder cannot be created, the status reads Not running with a state-folder message and the core does not start."]],
+          ["Advice", ["Keep the default; before moving it, make sure the target folder is writable."]],
+        ],
+      },
+      serverPath: {
+        zh: [
+          ["作用", [
+            "要运行的代理内核 server.js，由 DSH 自带的 Node 启动。",
+            "默认用插件自带的 server.js。",
+          ]],
+          ["取值", ["server.js 的文件路径。"]],
+          ["关联", ["改动后内核会重启，换成新内核。"]],
+          ["例外", ["文件不存在时状态显示「没有运行」并提示找不到代理内核，随后按重试规则再试。"]],
+          ["建议", ["通常不改；只有要试另一个内核构建时才指向它。"]],
+        ],
+        en: [
+          ["What it does", [
+            "The proxy core server.js to run, started with DSH's own Node.",
+            "By default the one the plugin ships.",
+          ]],
+          ["Values", ["A path to server.js."]],
+          ["Related", ["A change restarts the core with the new file."]],
+          ["Not affected", ["If the file does not exist, the status reads Not running with a core-not-found message, then the core retries as above."]],
+          ["Advice", ["Rarely worth changing; only to try another build of the core."]],
+        ],
+      },
+    };
+
+    /**
+     * The details are drawn like the output of `tree`. Pseudo-elements cannot
+     * be inline styles, so the rules live in one scoped stylesheet rendered
+     * with the page.
+     */
+    const TREE_CLASS = "deepinfra-fusion-tree";
+    const TREE_RULE = "var(--dsw-alias-border-l2, color-mix(in srgb, CanvasText 20%, transparent))";
+    const TREE_CSS = [
+      "." + TREE_CLASS + "{list-style:none;margin:6px 0 2px;padding:0;line-height:1.6}",
+      "." + TREE_CLASS + " ." + TREE_CLASS + "{margin:0}",
+      "." + TREE_CLASS + " li{position:relative;padding-left:1.3em}",
+      "." + TREE_CLASS + " li::before{content:'';position:absolute;left:.35em;top:0;bottom:0;border-left:1px solid " + TREE_RULE + "}",
+      "." + TREE_CLASS + " li:last-child::before{bottom:auto;height:.8em}",
+      "." + TREE_CLASS + " li::after{content:'';position:absolute;left:.35em;top:.8em;width:.65em;border-top:1px solid " + TREE_RULE + "}",
+      "." + TREE_CLASS + " [data-branch]{color:var(--dsw-alias-label-primary, FieldText);font-weight:600}",
+    ].join("");
+
+    function helpTree(nodes, key) {
+      return h(
+        "ul",
+        { className: TREE_CLASS },
+        ...nodes.map((node, i) =>
+          typeof node === "string"
+            ? h("li", { key: key + "-" + i }, node)
+            : h("li", { key: key + "-" + i }, h("span", { "data-branch": "" }, node[0]), helpTree(node[1], key + "-" + i)),
+        ),
+      );
+    }
+
+    /** The collapsed details under a field's one-line hint. */
+    function Details(props) {
+      const help = FIELD_HELP[props.name] && FIELD_HELP[props.name][props.lang];
+      if (!help || help.length === 0) return null;
+      return h(
+        "details",
+        { style: S.more, "data-setting-help": props.name },
+        h("summary", { style: S.summary }, COPY[props.lang].more),
+        helpTree(help, props.name),
+      );
     }
 
     /** A two-state field; the card renders it as a Switch rather than a text box. */
@@ -585,25 +789,40 @@ window.__ModuleLoader__.load({
       return status;
     }
 
+    /**
+     * Type sizes follow the Host's conversation font size (`--dsh-content-font-size`, set on <body>
+     * from Settings), so the page reads at the size the user chose. The secondary and code sizes are
+     * the Host's derived tokens. Fallbacks are the Host defaults.
+     */
+    const F = {
+      body: "var(--dsh-content-font-size, 14px)",
+      small: "var(--dsh-content-font-size-secondary, 13px)",
+      tiny: "calc(var(--dsh-content-font-size-secondary, 13px) - 1px)",
+      title: "calc(var(--dsh-content-font-size, 14px) + 1px)",
+      code: "var(--dsh-code-font-size, 12px)",
+    };
+
     const S = {
       section: { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 },
-      title: { margin: 0, fontSize: 16, fontWeight: 600, lineHeight: "24px", color: "var(--dsw-alias-label-primary)" },
+      title: { margin: 0, fontSize: F.title, fontWeight: 600, lineHeight: 1.5, color: "var(--dsw-alias-label-primary)" },
       panel: { display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: 12, border: "0.5px solid var(--dsw-alias-border-l3)", background: "var(--dsw-alias-bg-layer-1)" },
-      statusLine: { display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
-      reason: { margin: 0, fontSize: 13, lineHeight: "20px", color: "var(--dsw-alias-state-error-primary)", overflowWrap: "anywhere" },
-      label: { margin: "6px 0 0", fontSize: 12, fontWeight: 500, color: "var(--dsw-alias-label-secondary)" },
+      statusLine: { display: "flex", alignItems: "center", gap: 8, fontSize: F.body, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
+      reason: { margin: 0, fontSize: F.small, lineHeight: 1.5, color: "var(--dsw-alias-state-error-primary)", overflowWrap: "anywhere" },
+      label: { margin: "6px 0 0", fontSize: F.small, fontWeight: 500, color: "var(--dsw-alias-label-secondary)" },
       urlRow: { display: "flex", alignItems: "center", gap: 8 },
-      url: { flex: 1, minWidth: 0, padding: "6px 10px", borderRadius: 8, background: "var(--dsw-alias-bg-layer-3)", fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)", fontSize: 13, color: "var(--dsw-alias-label-primary)", overflowWrap: "anywhere", userSelect: "all" },
-      note: { margin: 0, fontSize: 12, lineHeight: "18px", color: "var(--dsw-alias-label-tertiary)" },
-      warn: { margin: 0, fontSize: 12, lineHeight: "18px", color: "var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary))" },
+      url: { flex: 1, minWidth: 0, padding: "6px 10px", borderRadius: 8, background: "var(--dsw-alias-bg-layer-3)", fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)", fontSize: F.code, color: "var(--dsw-alias-label-primary)", overflowWrap: "anywhere", userSelect: "all" },
+      note: { margin: 0, fontSize: F.small, lineHeight: 1.5, color: "var(--dsw-alias-label-tertiary)" },
+      warn: { margin: 0, fontSize: F.small, lineHeight: 1.5, color: "var(--dsw-alias-state-warn-label, var(--dsw-alias-label-secondary))" },
       field: { display: "flex", flexDirection: "column", gap: 6, padding: "12px 0", borderTop: "1px solid var(--dsw-alias-border-l2)" },
       head: { display: "flex", alignItems: "center", gap: 8 },
-      fieldLabel: { flex: 1, fontSize: 13, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
+      fieldLabel: { flex: 1, fontSize: F.body, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
       badges: { display: "inline-flex", alignItems: "center", gap: 8 },
-      resetBtn: { cursor: "pointer", background: "none", border: 0, fontSize: 12, color: "var(--dsw-alias-label-secondary)" },
-      hint: { color: "var(--dsw-alias-label-tertiary)", fontSize: 12, margin: 0 },
-      ok: { margin: 0, fontSize: 13, lineHeight: "20px", color: "var(--dsw-alias-state-success-primary, var(--dsw-alias-label-primary))" },
-      pre: { margin: 0, maxHeight: 180, overflow: "auto", padding: "8px 10px", borderRadius: 8, background: "var(--dsw-alias-bg-layer-3)", fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)", fontSize: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--dsw-alias-label-secondary)" },
+      resetBtn: { cursor: "pointer", background: "none", border: 0, fontSize: F.small, color: "var(--dsw-alias-label-secondary)" },
+      hint: { color: "var(--dsw-alias-label-tertiary)", fontSize: F.small, margin: 0 },
+      ok: { margin: 0, fontSize: F.small, lineHeight: 1.5, color: "var(--dsw-alias-state-success-primary, var(--dsw-alias-label-primary))" },
+      pre: { margin: 0, maxHeight: 180, overflow: "auto", padding: "8px 10px", borderRadius: 8, background: "var(--dsw-alias-bg-layer-3)", fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)", fontSize: F.code, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--dsw-alias-label-secondary)" },
+      more: { marginTop: 4, fontSize: F.small, color: "var(--dsw-alias-label-secondary)" },
+      summary: { cursor: "pointer", color: "var(--dsw-alias-link, LinkText)", width: "fit-content" },
     };
 
     /** The baseURL with its copy button. */
@@ -662,20 +881,25 @@ window.__ModuleLoader__.load({
 
     /** Text/number input row over the shared primitives field. */
     function ValueField(props) {
-      const { state, numeric, t, ...rest } = props;
-      return h(SettingsValueField, {
-        ...rest,
-        ...state,
-        numeric,
-        overriddenLabel: t.overridden,
-        resetLabel: t.reset,
-        invalidLabel: numeric ? t.invalidNumber : t.invalid,
-      });
+      const { state, numeric, t, lang, name, ...rest } = props;
+      return h(
+        "div",
+        null,
+        h(SettingsValueField, {
+          ...rest,
+          ...state,
+          numeric,
+          overriddenLabel: t.overridden,
+          resetLabel: t.reset,
+          invalidLabel: numeric ? t.invalidNumber : t.invalid,
+        }),
+        h(Details, { name, lang }),
+      );
     }
 
     /** Boolean toggle row; the shared primitives ship no boolean field control. */
     function ToggleField(props) {
-      const { label, hint, state, disabled, onEdit, onReset, t } = props;
+      const { label, hint, state, disabled, onEdit, onReset, t, lang, name } = props;
       return h(
         "div",
         { style: S.field },
@@ -694,25 +918,30 @@ window.__ModuleLoader__.load({
           h(Switch, { checked: state.text === "true", disabled, label, onChange: (next) => onEdit(next ? "true" : "false") }),
         ),
         hint ? h("p", { style: S.hint }, hint) : null,
+        h(Details, { name, lang }),
       );
     }
 
     /** The page: the live status, then the form over the host Config. */
     function DeepInfraProxySection(props) {
-      const t = copy();
+      const lang = pageLang();
+      const t = COPY[lang];
       const state = props.useDipCard((snapshot) => snapshot);
       // Re-read the status right after a save lands (the core restarts in place).
       const status = useProxyStatus(state.saving ? 1 : 0);
       const fields = FIELDS.map((entry) => {
         const fieldName = entry.spec.field;
         const fieldState = state[fieldName] ?? { text: "", overridden: false, invalid: false };
-        const [label, hint] = t.fields[fieldName];
+        const label = t.fields[fieldName][0];
+        const hint = valueHint(fieldName, fieldState.text, lang);
         const shared = {
           key: fieldName,
           id: "plugin-config-deepinfra-" + fieldName,
           label,
           hint,
           t,
+          lang,
+          name: fieldName,
           state: fieldState,
           disabled: !state.writable,
           onReset: () => props.resetField(fieldName),
@@ -723,6 +952,7 @@ window.__ModuleLoader__.load({
       return h(
         "div",
         { style: S.section, "data-dip-settings": "page" },
+        h("style", { key: "tree-css" }, TREE_CSS),
         h("h3", { style: S.title }, t.nav),
         h(StatusPanel, { status, t }),
         h(SettingsForm, { labels: t.form, state, onSave: props.save, onDiscard: props.discard }, fields),
@@ -757,9 +987,12 @@ window.__ModuleLoader__.load({
       try {
         const card = new DeepInfraProxyCardController(ctx.configForms.get(NS));
         ctx.effect(() => () => card.dispose(), "deepinfra-fusion-proxy: form subscription");
-        ctx.effect(
-          () =>
-            ctx.configForms.whileServed([NS], () => {
+        ctx.effect(() => {
+          let dispose = () => {};
+          // The entry holds its label, so a language change re-registers it.
+          const register = () => {
+            dispose();
+            dispose = ctx.configForms.whileServed([NS], () => {
               globalThis.console?.info?.("deepinfra-fusion-proxy: settings namespace served");
               return ctx.slots.inject("settings.section", () =>
                 ctx.slots.register(
@@ -774,9 +1007,18 @@ window.__ModuleLoader__.load({
                   DeepInfraProxySection,
                 ),
               );
-            }),
-          "deepinfra-fusion-proxy: settings page",
-        );
+            });
+          };
+          register();
+          const root = globalThis.document && globalThis.document.documentElement;
+          const Observer = globalThis.MutationObserver;
+          const observer = Observer && root ? new Observer(register) : undefined;
+          if (observer) observer.observe(root, { attributes: true, attributeFilter: ["lang"] });
+          return () => {
+            if (observer) observer.disconnect();
+            dispose();
+          };
+        }, "deepinfra-fusion-proxy: settings page");
       } catch (error) {
         report("settings page", error);
       }
