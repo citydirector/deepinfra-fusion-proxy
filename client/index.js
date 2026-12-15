@@ -29,13 +29,10 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     let react = require("react");
     const {
-      Button,
       SettingsForm,
       SettingsFormModel,
-      SettingsValueField,
       StateDot,
       Switch,
-      Tag,
       settingsNumberField,
       settingsTextField,
       writeClipboard,
@@ -695,6 +692,13 @@ window.__ModuleLoader__.load({
       "." + TREE_CLASS + " [data-branch]{color:var(--dsw-alias-label-primary, FieldText);font-weight:600}",
     ].join("");
 
+    // Pseudo-classes cannot be inline styles; focus rings for the drawn inputs and buttons live in the page stylesheet.
+    const FIELD_CLASS = "deepinfra-fusion-field";
+    const FIELD_CSS =
+      "." + FIELD_CLASS + "-input:focus-visible,." + FIELD_CLASS + "-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary, Highlight);outline-offset:1px}" +
+      "." + FIELD_CLASS + "-input:disabled{opacity:.6}" +
+      "." + FIELD_CLASS + "-btn:disabled{opacity:.6;cursor:default}";
+
     function helpTree(nodes, key) {
       return h(
         "ul",
@@ -817,8 +821,13 @@ window.__ModuleLoader__.load({
       head: { display: "flex", alignItems: "center", gap: 8 },
       fieldLabel: { flex: 1, fontSize: F.body, fontWeight: 500, color: "var(--dsw-alias-label-primary)" },
       badges: { display: "inline-flex", alignItems: "center", gap: 8 },
-      resetBtn: { cursor: "pointer", background: "none", border: 0, fontSize: F.small, color: "var(--dsw-alias-label-secondary)" },
-      hint: { color: "var(--dsw-alias-label-tertiary)", fontSize: F.small, margin: 0 },
+      resetBtn: { cursor: "pointer", background: "none", border: 0, padding: 0, fontFamily: "inherit", fontSize: F.small, color: "var(--dsw-alias-label-secondary, color-mix(in srgb, CanvasText 80%, transparent))" },
+      hint: { color: "var(--dsw-alias-label-tertiary, color-mix(in srgb, CanvasText 65%, transparent))", fontSize: F.small, lineHeight: 1.5, margin: 0 },
+      error: { color: "var(--dsw-alias-state-error-primary, #b3261e)", fontSize: F.small, lineHeight: 1.5, margin: 0 },
+      // Drawn here rather than taken from the host's field, badge and button controls, whose font sizes are fixed and ignore the conversation font size.
+      badge: { fontSize: F.tiny, lineHeight: 1.5, padding: "0 6px", borderRadius: 4, color: "var(--dsw-alias-label-secondary, color-mix(in srgb, CanvasText 80%, transparent))", border: "1px solid var(--dsw-alias-border-l2, color-mix(in srgb, CanvasText 20%, transparent))" },
+      btn: { flex: "none", cursor: "pointer", fontFamily: "inherit", fontSize: F.small, lineHeight: 1.5, padding: "3px 10px", borderRadius: 8, color: "var(--dsw-alias-label-primary, ButtonText)", background: "var(--dsw-alias-bg-layer-3, ButtonFace)", border: "1px solid var(--dsw-alias-border-l2, color-mix(in srgb, CanvasText 20%, transparent))" },
+      input: { width: "100%", boxSizing: "border-box", fontFamily: "inherit", fontSize: F.body, lineHeight: 1.5, padding: "4px 10px", borderRadius: 8, color: "var(--dsw-alias-label-primary, FieldText)", background: "var(--dsw-alias-bg-layer-3, Field)", border: "1px solid var(--dsw-alias-border-l2, color-mix(in srgb, CanvasText 20%, transparent))" },
       ok: { margin: 0, fontSize: F.small, lineHeight: 1.5, color: "var(--dsw-alias-state-success-primary, var(--dsw-alias-label-primary))" },
       pre: { margin: 0, maxHeight: 180, overflow: "auto", padding: "8px 10px", borderRadius: 8, background: "var(--dsw-alias-bg-layer-3)", fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)", fontSize: F.code, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--dsw-alias-label-secondary)" },
       more: { marginTop: 4, fontSize: F.small, color: "var(--dsw-alias-label-secondary)" },
@@ -833,9 +842,10 @@ window.__ModuleLoader__.load({
         "div",
         { style: S.urlRow },
         h("code", { style: S.url }, props.text),
-        h(Button, {
-          variant: "outline",
-          size: "sm",
+        h("button", {
+          type: "button",
+          className: FIELD_CLASS + "-btn",
+          style: S.btn,
           onClick: async () => {
             try {
               await writeClipboard(props.text);
@@ -879,20 +889,47 @@ window.__ModuleLoader__.load({
       return h("section", { style: S.panel, "data-dip-status": state }, children);
     }
 
-    /** Text/number input row over the shared primitives field. */
+    /**
+     * Text/number input row. Drawn here (label, input, changed badge, reset, hint or error) instead of
+     * through the host's field control so every size follows the conversation font size. The label is tied
+     * to the input by id, the hint line is its description, and an invalid draft swaps the hint for the
+     * error text and sets aria-invalid, as the host control does.
+     */
     function ValueField(props) {
-      const { state, numeric, t, lang, name, ...rest } = props;
+      const { id, label, hint, state, disabled, numeric, onEdit, onReset, t, lang, name } = props;
+      const invalid = state.invalid === true;
+      const hintId = id + "-hint";
       return h(
         "div",
-        null,
-        h(SettingsValueField, {
-          ...rest,
-          ...state,
-          numeric,
-          overriddenLabel: t.overridden,
-          resetLabel: t.reset,
-          invalidLabel: numeric ? t.invalidNumber : t.invalid,
+        { style: S.field, "data-dip-field": name },
+        h(
+          "div",
+          { style: S.head },
+          h("label", { htmlFor: id, style: S.fieldLabel }, label),
+          state.overridden
+            ? h(
+                "span",
+                { style: S.badges },
+                h("span", { style: S.badge }, t.overridden),
+                h("button", { type: "button", className: FIELD_CLASS + "-btn", style: S.resetBtn, disabled, onClick: () => onReset() }, t.reset),
+              )
+            : null,
+        ),
+        h("input", {
+          id,
+          className: FIELD_CLASS + "-input",
+          type: "text",
+          inputMode: numeric ? "numeric" : undefined,
+          autoComplete: "off",
+          spellCheck: false,
+          value: state.text,
+          disabled,
+          "aria-invalid": invalid || undefined,
+          "aria-describedby": hintId,
+          style: invalid ? { ...S.input, borderColor: T.error } : S.input,
+          onChange: (event) => onEdit(event.target.value),
         }),
+        h("p", { id: hintId, style: invalid ? S.error : S.hint, role: invalid ? "alert" : undefined }, invalid ? (numeric ? t.invalidNumber : t.invalid) : hint),
         h(Details, { name, lang }),
       );
     }
@@ -911,8 +948,8 @@ window.__ModuleLoader__.load({
             ? h(
                 "span",
                 { style: S.badges },
-                h(Tag, { tone: "neutral" }, t.overridden),
-                h("button", { type: "button", style: S.resetBtn, disabled, onClick: () => onReset() }, t.reset),
+                h("span", { style: S.badge }, t.overridden),
+                h("button", { type: "button", className: FIELD_CLASS + "-btn", style: S.resetBtn, disabled, onClick: () => onReset() }, t.reset),
               )
             : null,
           h(Switch, { checked: state.text === "true", disabled, label, onChange: (next) => onEdit(next ? "true" : "false") }),
@@ -952,7 +989,7 @@ window.__ModuleLoader__.load({
       return h(
         "div",
         { style: S.section, "data-dip-settings": "page" },
-        h("style", { key: "tree-css" }, TREE_CSS),
+        h("style", { key: "tree-css" }, TREE_CSS + FIELD_CSS),
         h("h3", { style: S.title }, t.nav),
         h(StatusPanel, { status, t }),
         h(SettingsForm, { labels: t.form, state, onSave: props.save, onDiscard: props.discard }, fields),

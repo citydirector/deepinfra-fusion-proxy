@@ -46,13 +46,10 @@ class FakeModel {
   dispose() {}
 }
 const primitives = {
-  Button: "Button",
   SettingsForm: "SettingsForm",
   SettingsFormModel: FakeModel,
-  SettingsValueField: "SettingsValueField",
   StateDot: "StateDot",
   Switch: "Switch",
-  Tag: "Tag",
   settingsNumberField: (field) => ({ field }),
   settingsTextField: (field) => ({ field }),
   writeClipboard: () => {},
@@ -216,6 +213,55 @@ test("the settings page's own source has no fixed pixel font sizes", () => {
   // Monospace text (baseURL, recent output) only renders with a live status, so check its source.
   assert.ok(page.includes('code: "var(--dsh-code-font-size, 12px)"'));
   assert.ok(page.includes("fontSize: F.code"));
+});
+
+test("the settings page draws its own fields, badges and buttons", () => {
+  const page = source.slice(source.indexOf("// ---- settings page"), source.indexOf("const inject = ["));
+  // The host controls fix their own font sizes; none of them may be used or even destructured.
+  assert.doesNotMatch(source, /\b(SettingsValueField|Tag|Button)\b/);
+  // Every drawn control sizes its text from the F constants, never a literal.
+  assert.doesNotMatch(page, /fontSize:\s*["']?\d/);
+  assert.doesNotMatch(page, /font-size:\s*\d+px/);
+  for (const key of ["badge", "btn", "input", "error", "hint", "fieldLabel"]) {
+    assert.match(page, new RegExp("\\b" + key + ":\\s*\\{[^}]*fontSize: F\\.(body|small|tiny|code)"), key + " uses an F size");
+  }
+});
+
+test("a value field keeps its label, hint, changed badge, reset and invalid state", () => {
+  const mod = load();
+  const {ctx, registrations} = fakeCtx();
+  mod.apply(ctx);
+  const section = registrations.find((r) => r.entry.name === "settings.section");
+  const state = {
+    writable: true,
+    saving: false,
+    enabled: {text: "true", overridden: false, invalid: false},
+    port: {text: "abc", overridden: true, invalid: true},
+    upstream: {text: "https://example.test", overridden: true, invalid: false},
+    stateDir: {text: "", overridden: false, invalid: false},
+    serverPath: {text: "", overridden: false, invalid: false},
+  };
+  const render = (writable) => toHtml({type: section.component, props: {useDipCard: (select) => select({...state, writable}), save() {}, discard() {}, edit() {}, resetField() {}}, children: []});
+  const html = render(true);
+  // The label targets the input; the input points at its hint line.
+  assert.match(html, /<label[^>]*htmlFor="plugin-config-deepinfra-port"/);
+  assert.match(html, /<input[^>]*id="plugin-config-deepinfra-port"[^>]*aria-describedby="plugin-config-deepinfra-port-hint"/);
+  assert.match(html, /<p[^>]*id="plugin-config-deepinfra-port-hint"/);
+  // Numeric field: numeric keypad; text field: none. Never a masked or hidden type.
+  assert.match(html, /<input[^>]*id="plugin-config-deepinfra-port"[^>]*inputMode="numeric"/);
+  assert.doesNotMatch(html, /<input[^>]*id="plugin-config-deepinfra-upstream"[^>]*inputMode/);
+  // Invalid draft: aria-invalid and the original error copy in place of the hint.
+  assert.match(html, /<input[^>]*id="plugin-config-deepinfra-port"[^>]*aria-invalid="true"/);
+  assert.ok(html.includes("请填数字；留空恢复默认"));
+  assert.doesNotMatch(html, /<input[^>]*id="plugin-config-deepinfra-upstream"[^>]*aria-invalid/);
+  // Changed badge and reset appear for overridden fields only (port, upstream; enabled is clean).
+  // Counted by element text, because the numeric error copy also contains the words "恢复默认".
+  assert.equal(html.match(/<span[^>]*>已修改<\/span>/g)?.length, 2);
+  assert.equal(html.match(/<button[^>]*>恢复默认<\/button>/g)?.length, 2);
+  // Read-only page: every input and reset button is disabled.
+  const locked = render(false);
+  assert.equal(locked.match(/<input[^>]*disabled="true"/g)?.length, 4);
+  assert.equal(locked.match(/<button[^>]*disabled="true"/g)?.length, 2);
 });
 
 test("the page text follows the interface language", () => {
