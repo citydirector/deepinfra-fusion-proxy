@@ -378,6 +378,13 @@ export function apply(ctx, config) {
       const trimmed = values.serverPath.trim();
       values.serverPath = trimmed === "" ? DEFAULT_SERVER_PATH : trimmed;
     }
+    // Same for the state folder: "" would make mkdirSync fail and, worse,
+    // spawn() with cwd "" would drop state into the process working directory
+    // instead of the documented default.
+    if (typeof values.stateDir === "string") {
+      const trimmed = values.stateDir.trim();
+      values.stateDir = trimmed === "" ? DEFAULT_STATE_DIR : trimmed;
+    }
     return values;
   }
 

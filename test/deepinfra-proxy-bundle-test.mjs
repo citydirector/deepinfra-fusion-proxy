@@ -346,6 +346,11 @@ async function main() {
 
   // ── B. the 0.1.7 settings contract ───────────────────────────────────────
   console.log("\n-- B. settings contract --");
+  // DEFAULT_STATE_DIR is resolved at import time; point it at a throwaway home
+  // so the blank-stateDir case below never touches the real $DSH_HOME.
+  const fakeHome = mkdtempSync(join(tmpdir(), "dip-home-"));
+  const savedHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = fakeHome;
   const plugin = await import(PLUGIN_URL);
   check("plugin requires no service (the settings service is gone from inject)", Array.isArray(plugin.inject) && !plugin.inject.includes("settings"), JSON.stringify(plugin.inject));
 
@@ -540,6 +545,25 @@ async function main() {
     await sleep(300);
     rmSync(dir, { recursive: true, force: true });
   }
+
+  // A blank or whitespace-only stateDir means "use the default state folder".
+  for (const blank of ["", "   "]) {
+    const defaultDir = join(fakeHome, "deepinfra-proxy");
+    rmSync(defaultDir, { recursive: true, force: true });
+    const ctx = createCtx({ enabled: true, port: await freePort(), upstream: "http://127.0.0.1:9", stateDir: blank, serverPath: join(ROOT, "server.js") });
+    plugin.apply(ctx, ctx._refs);
+    let doc;
+    for (let i = 0; i < 40 && doc?.state !== "running"; i += 1) {
+      await sleep(100);
+      doc = await ctx._api(plugin.STATUS_ROUTE);
+    }
+    check(`blank stateDir ${JSON.stringify(blank)} starts the core in the default state dir`, doc?.state === "running" && existsSync(defaultDir), JSON.stringify(doc));
+    ctx._disposeAll();
+    await sleep(300);
+  }
+  rmSync(fakeHome, { recursive: true, force: true });
+  if (savedHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = savedHome;
+  check("the blank-stateDir harness leaves no runtime state behind", !existsSync(fakeHome));
 
   // ── E. the bridge gate is optional ───────────────────────────────────────
   // A deployment that composes no web app passes no peer at all. The bridge must
