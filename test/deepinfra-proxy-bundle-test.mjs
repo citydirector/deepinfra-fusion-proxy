@@ -525,6 +525,22 @@ async function main() {
   rmSync(stubKernel, { force: true });
   check("the bootstrap harness leaves no runtime state behind", !existsSync(absentDir) && !existsSync(stubKernel));
 
+  // A blank or whitespace-only serverPath means "use the bundled core".
+  for (const blank of ["", "   "]) {
+    const dir = mkdtempSync(join(tmpdir(), "dip-blank-"));
+    const ctx = createCtx({ enabled: true, port: await freePort(), upstream: "http://127.0.0.1:9", stateDir: dir, serverPath: blank });
+    plugin.apply(ctx, ctx._refs);
+    let doc;
+    for (let i = 0; i < 40 && doc?.state !== "running"; i += 1) {
+      await sleep(100);
+      doc = await ctx._api(plugin.STATUS_ROUTE);
+    }
+    check(`blank serverPath ${JSON.stringify(blank)} starts the bundled core, not server-missing`, doc?.state === "running" && doc?.code !== "server-missing", JSON.stringify(doc));
+    ctx._disposeAll();
+    await sleep(300);
+    rmSync(dir, { recursive: true, force: true });
+  }
+
   // ── E. the bridge gate is optional ───────────────────────────────────────
   // A deployment that composes no web app passes no peer at all. The bridge must
   // still register, and must fall back to the source fence rather than hard-fail —

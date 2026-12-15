@@ -371,6 +371,13 @@ export function apply(ctx, config) {
       const ref = parsed[field];
       values[field] = ref !== undefined && typeof ref.get === "function" ? ref.get() : ref;
     }
+    // The settings page documents an empty "kernel path" as "use the bundled
+    // core". Blank (or whitespace-only) input must resolve to it here: passed
+    // through, "" would be probed as a file path and always report missing.
+    if (typeof values.serverPath === "string") {
+      const trimmed = values.serverPath.trim();
+      values.serverPath = trimmed === "" ? DEFAULT_SERVER_PATH : trimmed;
+    }
     return values;
   }
 
@@ -411,8 +418,9 @@ export function apply(ctx, config) {
 
   function spawnChild(s) {
     if (child !== undefined || disposed) return;
-    // No hidden fallback to <stateDir>/server.js: that used to resurrect the old
-    // hand-placed data\deepinfra-proxy copy whenever an override was empty.
+    // No hidden fallback to <stateDir>/server.js: that used to resurrect a
+    // stale hand-placed copy. A blank override is resolved to the bundled core
+    // in readConfig(), never to the state dir.
     const serverFile = s.serverPath;
     if (typeof serverFile !== "string" || serverFile.length === 0 || !existsSync(serverFile)) {
       fail("server-missing", String(serverFile));
