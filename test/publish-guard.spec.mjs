@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GUARD = fileURLToPath(new URL('../scripts/publish-guard.mjs', import.meta.url));
 const SHA = '8a1a16b5fdaa4a52cc0f4ac1e760af821621dee4';
@@ -174,7 +174,8 @@ test('any other publish failure fails at once without polling', { skip }, () => 
 });
 
 test('the duplicate patterns match the real registry messages only', async () => {
-  const { looksLikeDuplicate } = await import(GUARD);
+  // import() takes a URL; a bare Windows path (D:\...) is read as an unknown scheme.
+  const { looksLikeDuplicate } = await import(pathToFileURL(GUARD).href);
   assert.ok(looksLikeDuplicate(E409.stderr));
   assert.ok(looksLikeDuplicate(E403_DUP.stderr));
   assert.ok(looksLikeDuplicate('You cannot publish over the previously published version 1.0.0.'));
