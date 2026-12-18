@@ -246,7 +246,7 @@ More DeepSeek Harness (DSH) projects from [@citydirector](https://github.com/cit
 | [dsh-loop-rescue](https://github.com/citydirector/dsh-loop-rescue) | Plugin | Cut model repetition loops mid-stream, prune them from the log, and resume |
 | [dsh-pwsh-plugin](https://github.com/citydirector/dsh-pwsh-plugin) | Plugin | Persistent pwsh session tool (`pwsh_run`), plus a WSL write boundary for `bash` |
 | [ui-locate-mcp](https://github.com/citydirector/ui-locate-mcp) | MCP plugin | Pixel-exact coordinates for on-screen text and icons, for desktop automation |
-| [dsh-session-manager](https://github.com/citydirector/dsh-session-manager) | Offline tool | Upgrade, archive, trash, loop cleanup and repair for DSH sessions |
+| [dsh-sessionctl](https://github.com/citydirector/dsh-sessionctl) | Offline tool | Upgrade, archive, trash, loop cleanup and repair for DSH sessions |
 
 ## License
 
